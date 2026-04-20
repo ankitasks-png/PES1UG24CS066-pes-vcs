@@ -112,17 +112,18 @@ int tree_serialize(const Tree *tree, void **data_out, size_t *len_out) {
 
 // ─── TODO: Implement these ──────────────────────────────────────────────────
 
-// Forward declarations
+// Forward declaration
 int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out);
+int index_load(Index *index);
 
 // Helper: compare index entries by path (for qsort)
 static int cmp_entries(const void *a, const void *b) {
-    return strcmp(((const IndexEntry *)a)->path, ((const IndexEntry *)b)->path);
+    return strcmp(((IndexEntry *)a)->path, ((IndexEntry *)b)->path);
 }
 
-// Recursive helper: writes tree for entries[0..count-1]
+// Recursive helper: writes tree for entries[start..start+count-1]
 // all of which share the given prefix (empty string for root)
-static int write_tree_level(IndexEntry *entries, int count,
+static int write_tree_level(IndexEntry *entries, int count, 
                              const char *prefix, ObjectID *id_out) {
     Tree tree;
     tree.count = 0;
@@ -138,7 +139,6 @@ static int write_tree_level(IndexEntry *entries, int count,
             te->mode = entries[i].mode;
             te->hash = entries[i].hash;
             strncpy(te->name, rel, sizeof(te->name) - 1);
-            te->name[sizeof(te->name) - 1] = '\0';
             i++;
         } else {
             // Subdirectory: group all entries with same first component
@@ -147,14 +147,11 @@ static int write_tree_level(IndexEntry *entries, int count,
             strncpy(dirname, rel, dirlen);
             dirname[dirlen] = '\0';
 
-            // Build the subprefix e.g. "src/"
-            char subprefix[512];
-            snprintf(subprefix, sizeof(subprefix), "%s%s/", prefix, dirname);
-
             // Find how many entries share this subdir
             int j = i;
-            while (j < count &&
-                   strncmp(entries[j].path, subprefix, strlen(subprefix)) == 0)
+            char subprefix[512];
+            snprintf(subprefix, sizeof(subprefix), "%s%s/", prefix, dirname);
+            while (j < count && strncmp(entries[j].path, subprefix, strlen(subprefix)) == 0)
                 j++;
 
             // Recurse for the subdir
@@ -166,8 +163,6 @@ static int write_tree_level(IndexEntry *entries, int count,
             te->mode = 0040000;
             te->hash = sub_id;
             strncpy(te->name, dirname, sizeof(te->name) - 1);
-            te->name[sizeof(te->name) - 1] = '\0';
-
             i = j;
         }
     }
